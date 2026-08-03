@@ -58,18 +58,55 @@ class TestPokeMMOWalker(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.walker.walk(direction='invalid')
     
-    def test_walk_mocked(self):
-        """Test walk method with mocked keyboard."""
+    def test_is_position_walkable(self):
+        """Test position walkability checking."""
+        # Test bounds checking
+        self.assertFalse(self.walker._is_position_walkable(-1, 0))  # Left of map
+        self.assertFalse(self.walker._is_position_walkable(0, -1))  # Above map
+        self.assertFalse(self.walker._is_position_walkable(
+            self.walker._map_width, 0))  # Right of map
+        self.assertFalse(self.walker._is_position_walkable(
+            0, self.walker._map_height))  # Below map
+        
+        # Test walkable position (should be walkable by default)
+        self.assertTrue(self.walker._is_position_walkable(0, 0))
+        self.assertTrue(self.walker._is_position_walkable(
+            self.walker._map_width // 2, self.walker._map_height // 2))
+    
+    def test_try_move(self):
+        """Test movement attempt with collision detection."""
+        # Test moving to a valid position
+        initial_x, initial_y = self.walker._player_x, self.walker._player_y
+        
+        # Try moving right (should succeed if not blocked)
+        result = self.walker._try_move('right')
+        # Should succeed unless blocked by our test wall
+        if self.walker._is_position_walkable(initial_x + 1, initial_y):
+            self.assertTrue(result)
+            self.assertEqual(self.walker._player_x, initial_x + 1)
+            self.assertEqual(self.walker._player_y, initial_y)
+        else:
+            self.assertFalse(result)
+            # Position should not have changed
+            self.assertEqual(self.walker._player_x, initial_x)
+            self.assertEqual(self.walker._player_y, initial_y)
+    
+    @patch('time.sleep')
+    @patch('time.time')
+    def test_walk_mocked(self, mock_time, mock_sleep):
+        """Test walk method with mocked keyboard and time."""
         mock_keyboard = MagicMock()
         with patch.object(self.walker, 'keyboard', mock_keyboard):
-            # Mock time.sleep to speed up test
-            with patch('time.sleep'):
-                with patch('time.time', side_effect=[0, 1]):  # duration = 1 second
-                    self.walker.walk(direction='up', duration=1.0)
-                    
-                    # Verify key press and release
-                    mock_keyboard.press.assert_called()
-                    mock_keyboard.release.assert_called()
+            # Mock time to simulate 1 second passing
+            mock_time.side_effect = [0, 0.5, 1.0]  # Start, middle, end
+            
+            # Mock _try_move to always return True (no collisions)
+            with patch.object(self.walker, '_try_move', return_value=True):
+                self.walker.walk(direction='up', duration=1.0)
+                
+                # Verify key press and release were called
+                mock_keyboard.press.assert_called()
+                mock_keyboard.release.assert_called()
     
     def test_stop(self):
         """Test stop method."""
